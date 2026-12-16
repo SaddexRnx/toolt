@@ -47,7 +47,7 @@ export default defineConfig(({ command }) => ({
             preset: "cloudflare-module",
             cloudflare: {
               // Match the Worker that serves tools at
-              // https://toolt.sdxrnx.workers.dev.
+              // https://toolt.sdxrnx.xyz.
               wrangler: { name: "toolt" },
             },
           }),
