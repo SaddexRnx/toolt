@@ -13,6 +13,7 @@
   <img alt="100% client-side" src="https://img.shields.io/badge/client--side-100%25-black?style=for-the-badge" />
   <img alt="21 languages" src="https://img.shields.io/badge/languages-21-22c55e?style=for-the-badge" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-black?style=for-the-badge" />
+  <a href="https://github.com/SaddexRnx/toolt/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/SaddexRnx/toolt/ci.yml?branch=main&style=for-the-badge&label=CI" /></a>
 </p>
 
 <p>
@@ -44,10 +45,6 @@ Drop a PDF, a 4K video, a spreadsheet, a token or a folder of images. Every byte
 |  Tools  | File converters | Interactive tools | Languages | Uploads | Accounts | Trackers |
 | :-----: | :-------------: | :---------------: | :-------: | :-----: | :------: | :------: |
 | **175** |     **135**     |      **40**       |  **21**   |  **0**  |  **0**   |  **0**   |
-
-## About
-
-I built To_olT because I was tired of uploading files to sites I didn't trust to delete them. Every tool here runs in the browser, which means there's no server to maintain and nothing of yours to leak. I'm Saddek, a developer in Algeria. You can find more of my work at [saddexrnx.github.io](https://saddexrnx.github.io) or reach me on [Telegram](https://t.me/Saddex_x).
 
 ## What you get
 
