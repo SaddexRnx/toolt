@@ -7,7 +7,7 @@
 175 tools for PDFs, images, video, audio, documents, data, code and design, all running inside your browser.
 
 <p>
-  <a href="https://toolt.sdxrnx.workers.dev"><img alt="Live demo" src="https://img.shields.io/badge/live-demo-22c55e?style=for-the-badge&logo=cloudflare&logoColor=white" /></a>
+  <a href="https://toolt.sdxrnx.xyz"><img alt="Live demo" src="https://img.shields.io/badge/live-demo-22c55e?style=for-the-badge&logo=cloudflare&logoColor=white" /></a>
   <a href="https://github.com/SaddexRnx/toolt/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/report%20a%20bug-e11d48?style=for-the-badge&logo=github&logoColor=white" /></a>
   <img alt="175 tools" src="https://img.shields.io/badge/tools-175-22c55e?style=for-the-badge" />
   <img alt="100% client-side" src="https://img.shields.io/badge/client--side-100%25-black?style=for-the-badge" />
@@ -24,7 +24,7 @@
   <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white" />
 </p>
 
-[Live demo](https://toolt.sdxrnx.workers.dev) · [GitHub](https://github.com/SaddexRnx/toolt) · [All tools](#what-is-inside) · [How it works](#how-it-works) · [Run it locally](#run-it-locally) · [Report a bug](#something-broken)
+[Live demo](https://toolt.sdxrnx.xyz) · [GitHub](https://github.com/SaddexRnx/toolt) · [All tools](#what-is-inside) · [How it works](#how-it-works) · [Run it locally](#run-it-locally) · [Report a bug](#something-broken)
 
 </div>
 
@@ -223,7 +223,7 @@ Open <http://localhost:8080>.
 
 ## Deploying
 
-The app is live at **<https://toolt.sdxrnx.workers.dev>**, served by the `toolt` Worker on Cloudflare.
+The app is live at **<https://toolt.sdxrnx.xyz>**, on Cloudflare Workers.
 
 Production builds use that origin for canonical links, Open Graph tags, JSON-LD and the sitemap. To move to a custom domain, set `VITE_SITE_URL` in the build environment and attach the domain to the Worker.
 

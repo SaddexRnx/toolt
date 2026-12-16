@@ -9,7 +9,7 @@
  * links, Open Graph tags, JSON-LD or the sitemap.
  */
 const DEV_URL = "http://localhost:8080";
-const PRODUCTION_URL = "https://toolt.sdxrnx.workers.dev";
+const PRODUCTION_URL = "https://toolt.sdxrnx.xyz";
 
 const configured = (import.meta.env.VITE_SITE_URL as string | undefined)?.trim();
 const pointsAtLocalhost = configured
