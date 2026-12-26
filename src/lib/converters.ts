@@ -46,6 +46,9 @@ const escapeHtml = (s: string) =>
 const stripNonContentHtml = (html: string) =>
   html.replace(/<(script|style|noscript|template|iframe)[\s\S]*?<\/\1>/gi, "");
 
+// The <head> (page title, styles) is not part of the visible text.
+const stripHead = (html: string) => html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, "");
+
 function htmlToText(html: string): string {
   const cleaned = html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
@@ -70,6 +73,16 @@ function htmlToText(html: string): string {
     .replace(/\n{3,}/g, "\n\n");
 }
 
+// H.264 players and upload sites expect 4:2:0 colour and even dimensions;
+// faststart lets a video start before it is fully loaded.
+const H264_SAFE = [
+  "-pix_fmt",
+  "yuv420p",
+  "-vf",
+  "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+  "-movflags",
+  "+faststart",
+];
 // Cap the O(m*n) LCS matrix (Uint32 cells) at ~160 MB of transient memory.
 const DIFF_CELL_LIMIT = 40_000_000;
 
@@ -77,6 +90,13 @@ const csvCell = (v: unknown) => {
   const s = String(v ?? "");
   return `"${s.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
 };
+
+const csvTable = (header: string[], rows: unknown[][]) =>
+  "\uFEFF" + [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
+// Nested values go into a single cell as JSON, not as "[object Object]".
+const cellText = (v: unknown): string =>
+  v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 async function csvRows(text: string): Promise<Record<string, string>[]> {
   const Papa = (await import("papaparse")).default;
@@ -156,6 +176,30 @@ export function vcardContacts(text: string): ContactRow[] {
   }
   flush();
   return rows;
+}
+
+// Contacts from either direction: a vCard file, or a CSV with a Name column.
+async function contactRows(file: File): Promise<ContactRow[]> {
+  const text = await file.text();
+  if (getExt(file.name) !== "CSV") return vcardContacts(text);
+  const out: ContactRow[] = [];
+  for (const row of await csvRows(text.replace(/^\uFEFF/, ""))) {
+    const lower = new Map(Object.entries(row).map(([k, v]) => [k.trim().toLowerCase(), v]));
+    const pick = (...keys: string[]) =>
+      keys.map((k) => String(lower.get(k) ?? "").trim()).find(Boolean) ?? "";
+    const name = pick("name", "full name", "fullname", "display name");
+    if (!name) continue;
+    out.push({
+      Name: name,
+      FullName: pick("full name", "fullname") || name,
+      Organization: pick("organization", "org", "company"),
+      Title: pick("title", "job title"),
+      Phone: pick("phone", "tel", "mobile", "phone number"),
+      Email: pick("email", "e-mail", "email address"),
+    });
+  }
+  if (out.length === 0) throw new Error('Need a "Name" column with contact rows.');
+  return out;
 }
 
 type EventRow = {
@@ -308,13 +352,13 @@ export function subtitleCues(text: string, ext: string): SubCue[] {
       }
       const dlg = line.match(/Dialogue:\s*(.+)$/i);
       if (!dlg) continue;
-      const parts = dlg[1].split(",").map((p) => p.trim());
+      const parts = dlg[1].split(",");
       const sIdx = formatFields.indexOf("start");
       const eIdx = formatFields.indexOf("end");
       const tIdx = formatFields.lastIndexOf("text");
       if (sIdx < 0 || eIdx < 0 || tIdx < 0) continue;
-      const start = cueTimeToMs(parts[sIdx]);
-      const end = cueTimeToMs(parts[eIdx]);
+      const start = cueTimeToMs((parts[sIdx] ?? "").trim());
+      const end = cueTimeToMs((parts[eIdx] ?? "").trim());
       if (start == null || end == null) continue;
       const body = stripAssTags(parts.slice(tIdx).join(",").trim());
       if (!body) continue;
@@ -335,7 +379,7 @@ export function subtitleCues(text: string, ext: string): SubCue[] {
         .trim();
       const last = cues[cues.length - 1];
       if (body) {
-        if (last) last.end = t;
+        if (last && last.end === -1) last.end = t;
         cues.push({ start: t, end: -1, text: body });
       } else if (last && last.end === -1) {
         last.end = t;
@@ -595,8 +639,8 @@ export function ipynbToParts(text: string): { md: string; py: string } {
           else if (Array.isArray(tp)) outputs.push((tp as string[]).join(""));
         }
       }
-      const body = src + (outputs.length ? "\n## Output\n" + outputs.join("").trimEnd() : "");
-      mdChunks.push(`\`\`\`${langName}\n${body.trimEnd()}\n\`\`\``);
+      mdChunks.push(`\`\`\`${langName}\n${src.trimEnd()}\n\`\`\``);
+      if (outputs.length) mdChunks.push(`Output:\n\n\`\`\`\n${outputs.join("").trimEnd()}\n\`\`\``);
       pyChunks.push(src);
     }
   }
@@ -622,6 +666,7 @@ function collectGpxPoints(node: unknown, out: GeoPoint[]): void {
       lon,
       ele: Number.isFinite(Number(rec.ele)) ? Number(rec.ele) : undefined,
       time: typeof rec.time === "string" ? rec.time : undefined,
+      name: rec.name != null && typeof rec.name !== "object" ? String(rec.name) : undefined,
     });
   }
   for (const v of Object.values(rec)) collectGpxPoints(v, out);
@@ -919,7 +964,19 @@ async function imageToCanvas(file: File): Promise<HTMLCanvasElement> {
     bitmap.close();
   }
 }
+// JPG and BMP have no transparency; without this, clear areas turn black.
+function onWhite(source: HTMLCanvasElement): HTMLCanvasElement {
+  const flat = document.createElement("canvas");
+  flat.width = source.width;
+  flat.height = source.height;
+  const ctx = flat.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, flat.width, flat.height);
+  ctx.drawImage(source, 0, 0);
+  return flat;
+}
 function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality = 0.92): Promise<Blob> {
+  if (mime === "image/jpeg") canvas = onWhite(canvas);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (b) => {
@@ -939,6 +996,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality = 0.92): 
 // No browser encodes BMP through canvas.toBlob, so write an uncompressed
 // 24-bit BITMAPINFOHEADER file by hand instead of shipping PNG bytes named .bmp.
 async function canvasToBmp(canvas: HTMLCanvasElement): Promise<Blob> {
+  canvas = onWhite(canvas);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable");
   const { width, height } = canvas;
@@ -1001,7 +1059,8 @@ async function loadPdfjs() {
 async function pdfPagesToCanvases(file: File, scale = 2): Promise<HTMLCanvasElement[]> {
   const pdfjs = await loadPdfjs();
   const buf = await file.arrayBuffer();
-  const task = pdfjs.getDocument({ data: new Uint8Array(buf) });
+  // pdf.js takes ownership of the bytes it gets, so hand it a copy.
+  const task = pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) });
   const doc = await task.promise;
   try {
     const out: HTMLCanvasElement[] = [];
@@ -1062,12 +1121,42 @@ async function bytesToBase64(buf: ArrayBuffer): Promise<string> {
   return btoa(s);
 }
 
+// CSV/TSV bytes must be decoded as UTF-8 here: SheetJS assumes Windows-1252
+// without a BOM, which garbled every accented or Arabic cell. Cells stay text
+// unless they are plain numbers, so "0055" and long ids keep their digits.
+async function readWorkbook(file: File) {
+  const XLSX = await import("xlsx");
+  const bytes = await file.arrayBuffer();
+  if (!["CSV", "TSV", "TXT"].includes(getExt(file.name)))
+    return XLSX.read(bytes, { type: "array" });
+  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  const utf16 = head[0] === 0xff && head[1] === 0xfe;
+  let text: string;
+  try {
+    text = new TextDecoder(utf16 ? "utf-16le" : "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(bytes);
+  }
+  const wb = XLSX.read(text, { type: "string", raw: true });
+  for (const cell of Object.values(wb.Sheets[wb.SheetNames[0]])) {
+    if (cell?.t !== "s" || typeof cell.v !== "string" || cell.v.length > 15) continue;
+    if (/^-?\d+(\.\d+)?$/.test(cell.v) && String(Number(cell.v)) === cell.v) {
+      cell.t = "n";
+      cell.v = Number(cell.v);
+    }
+  }
+  return wb;
+}
+
 async function parseData(file: File): Promise<unknown> {
   const text = await file.text();
   const ext = getExt(file.name);
   if (ext === "JSON") return JSON.parse(text);
   if (ext === "YAML" || ext === "YML") return (await import("js-yaml")).load(text);
-  if (ext === "XML") return new (await import("fast-xml-parser")).XMLParser().parse(text);
+  if (ext === "XML") {
+    const { XMLParser } = await import("fast-xml-parser");
+    return new XMLParser({ ignoreAttributes: false, ignoreDeclaration: true }).parse(text);
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -1316,7 +1405,11 @@ export const families: Family[] = [
           const { PDFDocument } = await import("pdf-lib");
           const src = await PDFDocument.load(await file.arrayBuffer());
           const out = await PDFDocument.create();
-          const embedded = await out.embedPdf(await file.arrayBuffer());
+          // Page by page: embedPdf() takes only page 1 unless told otherwise, and
+          // it cannot embed a page with no content at all, so those stay blank.
+          const embedded = [];
+          for (const p of src.getPages())
+            embedded.push(p.node.Contents() ? await out.embedPage(p) : null);
           const first = src.getPage(0);
           const w = first.getWidth();
           const h = first.getHeight();
@@ -1329,7 +1422,9 @@ export const families: Family[] = [
             for (let j = 0; j < n && i + j < embedded.length; j++) {
               const col = j % cols;
               const row = Math.floor(j / cols);
-              page.drawPage(embedded[i + j], {
+              const cell = embedded[i + j];
+              if (!cell) continue;
+              page.drawPage(cell, {
                 x: col * w,
                 y: sheetH - (row + 1) * h,
                 width: w,
@@ -1405,14 +1500,20 @@ export const families: Family[] = [
           doc.getPages().forEach((p) => {
             const w = p.getWidth();
             const h = p.getHeight();
+            // Along the page diagonal, sized and centred to stay on the page.
+            const angle = Math.atan2(h, w);
+            const size = (Math.hypot(w, h) * 0.65) / font.widthOfTextAtSize(text, 1);
+            const fit = Math.min(size, Math.min(w, h) * 0.2);
+            const half = font.widthOfTextAtSize(text, fit) / 2;
+            const drop = fit * 0.35;
             p.drawText(text, {
-              x: w / 2 - 200,
-              y: h / 2,
-              size: 80,
+              x: w / 2 - half * Math.cos(angle) + drop * Math.sin(angle),
+              y: h / 2 - half * Math.sin(angle) - drop * Math.cos(angle),
+              size: fit,
               font,
-              color: rgb(0.85, 0.85, 0.85),
+              color: rgb(0.6, 0.6, 0.6),
               opacity: 0.35,
-              rotate: degrees(-30),
+              rotate: degrees((angle * 180) / Math.PI),
             });
           });
           const bytes = await doc.save();
@@ -1975,7 +2076,16 @@ export const families: Family[] = [
             c.width = bitmap.width;
             c.height = bitmap.height;
             const ctx = c.getContext("2d")!;
+            ctx.drawImage(bitmap, 0, 0);
+            const px = ctx.getImageData(0, 0, c.width, c.height).data;
+            let opaque = true;
+            for (let i = 3; i < px.length && opaque; i += 4) opaque = px[i] === 255;
+            ctx.clearRect(0, 0, c.width, c.height);
             ctx.filter = `blur(${r}px)`;
+            // A blur fades out at the border. Lay a slightly larger copy under an
+            // opaque picture so its edges don't turn see-through.
+            const pad = r * 3;
+            if (opaque) ctx.drawImage(bitmap, -pad, -pad, c.width + pad * 2, c.height + pad * 2);
             ctx.drawImage(bitmap, 0, 0);
             const blob = await canvasToBlob(c, "image/png");
             return { blob, filename: `blur-${r}-${stripExt(file.name)}.png` };
@@ -2305,7 +2415,7 @@ export const families: Family[] = [
         description: "Modern Excel spreadsheet.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
           return {
             blob: new Blob([out], {
@@ -2321,7 +2431,7 @@ export const families: Family[] = [
         description: "LibreOffice / OpenDocument spreadsheet.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const out = XLSX.write(wb, { bookType: "ods", type: "array" });
           return {
             blob: new Blob([out], { type: "application/vnd.oasis.opendocument.spreadsheet" }),
@@ -2335,7 +2445,7 @@ export const families: Family[] = [
         description: "First sheet as CSV.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const csv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);
           return {
             blob: new Blob([csv], { type: "text/csv" }),
@@ -2349,7 +2459,7 @@ export const families: Family[] = [
         description: "First sheet as tab-separated values.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const tsv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: "\t" });
           return {
             blob: new Blob([tsv], { type: "text/tab-separated-values" }),
@@ -2363,7 +2473,7 @@ export const families: Family[] = [
         description: "First sheet as an array of row objects.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
           return {
             blob: new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }),
@@ -2377,7 +2487,7 @@ export const families: Family[] = [
         description: "First sheet as an HTML table.",
         run: async (file) => {
           const XLSX = await import("xlsx");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const html = XLSX.utils.sheet_to_html(wb.Sheets[wb.SheetNames[0]]);
           return {
             blob: new Blob([html], { type: "text/html" }),
@@ -2403,7 +2513,7 @@ export const families: Family[] = [
         run: async (file) => {
           const XLSX = await import("xlsx");
           const { default: JSZip } = await import("jszip");
-          const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const wb = await readWorkbook(file);
           const zip = new JSZip();
           wb.SheetNames.forEach((n) => {
             const csv = XLSX.utils.sheet_to_csv(wb.Sheets[n]);
@@ -2462,7 +2572,31 @@ export const families: Family[] = [
         run: async (file) => {
           const { XMLBuilder } = await import("fast-xml-parser");
           const data = await parseData(file);
-          const xml = new XMLBuilder({ format: true }).build(data);
+          // XML needs exactly one root element and valid element names.
+          const valid = (v: unknown): unknown => {
+            if (Array.isArray(v)) return v.map(valid);
+            if (v === null || typeof v !== "object" || v instanceof Date) return v;
+            return Object.fromEntries(
+              Object.entries(v).map(([k, x]) => {
+                if (k.startsWith("@_") || k === "#text") return [k, x];
+                const name = k.replace(/[^\p{L}\p{N}_.-]/gu, "_");
+                return [/^[\p{L}_]/u.test(name) ? name : `_${name}`, valid(x)];
+              }),
+            );
+          };
+          const keys = data && typeof data === "object" ? Object.keys(data) : [];
+          const single =
+            !Array.isArray(data) &&
+            keys.length === 1 &&
+            !Array.isArray((data as Record<string, unknown>)[keys[0]]);
+          const root = Array.isArray(data)
+            ? { root: { item: data } }
+            : single
+              ? data
+              : { root: data };
+          const xml =
+            '<?xml version="1.0" encoding="UTF-8"?>\n' +
+            new XMLBuilder({ format: true, ignoreAttributes: false }).build(valid(root));
           return {
             blob: new Blob([xml], { type: "application/xml" }),
             filename: `${stripExt(file.name)}.xml`,
@@ -2479,7 +2613,18 @@ export const families: Family[] = [
           if (!Array.isArray(data))
             throw new Error("CSV export needs an array of objects at the root.");
           return {
-            blob: new Blob([Papa.unparse(data)], { type: "text/csv" }),
+            blob: new Blob(
+              [
+                Papa.unparse(
+                  data.map((r) =>
+                    r && typeof r === "object" && !Array.isArray(r)
+                      ? Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cellText(v)]))
+                      : r,
+                  ),
+                ),
+              ],
+              { type: "text/csv" },
+            ),
             filename: `${stripExt(file.name)}.csv`,
           };
         },
@@ -2606,21 +2751,21 @@ export const families: Family[] = [
     mode: "combine",
     outputExt: "CSV",
     outputLabel: "Merged CSV",
-    outputDescription: "All rows stacked; only the first file's header is kept.",
+    outputDescription: "All rows stacked and matched by column name.",
     run: async (files) => {
       const Papa = (await import("papaparse")).default;
-      const all: string[][] = [];
-      let header: string[] | null = null;
+      const header: string[] = [];
+      const rows: Record<string, string>[] = [];
       for (const f of files) {
-        const rows = Papa.parse<string[]>(await f.text()).data.filter((r) => r.length > 0);
-        if (rows.length === 0) continue;
-        if (!header) {
-          header = rows[0];
-          all.push(...rows);
-        } else {
-          all.push(...rows.slice(1));
-        }
+        const parsed = Papa.parse<string[]>((await f.text()).replace(/^\uFEFF/, ""), {
+          skipEmptyLines: true,
+        }).data;
+        const cols = parsed[0] ?? [];
+        for (const c of cols) if (!header.includes(c)) header.push(c);
+        for (const r of parsed.slice(1))
+          rows.push(Object.fromEntries(cols.map((c, i) => [c, r[i] ?? ""])));
       }
+      const all = [header, ...rows.map((r) => header.map((c) => r[c] ?? ""))];
       return { blob: new Blob([Papa.unparse(all)], { type: "text/csv" }), filename: "merged.csv" };
     },
   },
@@ -2684,7 +2829,7 @@ export const families: Family[] = [
           const Turndown = (await import("turndown")).default;
           // Strip script/style first: otherwise their source code ended up as
           // text in the Markdown output.
-          const md = new Turndown().turndown(stripNonContentHtml(await file.text()));
+          const md = new Turndown().turndown(stripNonContentHtml(stripHead(await file.text())));
           return {
             blob: new Blob([md], { type: "text/markdown" }),
             filename: `${stripExt(file.name)}.md`,
@@ -2696,7 +2841,7 @@ export const families: Family[] = [
         label: "Plain text",
         description: "Tags stripped.",
         run: async (file) => {
-          const text = htmlToText(await file.text());
+          const text = htmlToText(stripHead(await file.text())).trim() + "\n";
           return {
             blob: new Blob([text], { type: "text/plain" }),
             filename: `${stripExt(file.name)}.txt`,
@@ -2810,17 +2955,13 @@ export const families: Family[] = [
         label: "CSV (.csv)",
         description: "One row per contact, spreadsheet-ready.",
         run: async (file) => {
-          const rows = vcardContacts(await file.text());
-          const csv =
-            rows
-              .map((r) =>
-                [r.Name, r.FullName, r.Organization, r.Title, r.Phone, r.Email]
-                  .map(csvCell)
-                  .join(","),
-              )
-              .join("\r\n") + "\r\n";
+          const rows = await contactRows(file);
+          const csv = csvTable(
+            ["Name", "Full name", "Organization", "Title", "Phone", "Email"],
+            rows.map((r) => [r.Name, r.FullName, r.Organization, r.Title, r.Phone, r.Email]),
+          );
           return {
-            blob: new Blob(["\uFEFF" + csv], { type: "text/csv" }),
+            blob: new Blob([csv], { type: "text/csv" }),
             filename: `${stripExt(file.name)}.csv`,
           };
         },
@@ -2830,7 +2971,7 @@ export const families: Family[] = [
         label: "JSON (.json)",
         description: "Array of contact objects.",
         run: async (file) => {
-          const out = JSON.stringify(vcardContacts(await file.text()), null, 2) + "\n";
+          const out = JSON.stringify(await contactRows(file), null, 2) + "\n";
           return {
             blob: new Blob([out], { type: "application/json" }),
             filename: `${stripExt(file.name)}.json`,
@@ -2842,44 +2983,20 @@ export const families: Family[] = [
         label: "vCard (.vcf)",
         description: "CSV (Name/Phone/Email columns) to importable vCard 3.0 records.",
         run: async (file) => {
-          const rows = await csvRows(await file.text());
-          const cards: string[] = [];
-          for (const row of rows) {
-            const pick = (...keys: string[]) => {
-              const lower = new Map(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]));
-              for (const key of keys) {
-                const v = lower.get(key);
-                if (v != null && String(v).trim()) return String(v).trim();
-              }
-              return "";
-            };
-            const name = pick("name", "full name", "fullname", "display name");
-            if (!name) continue;
-            const card = [
+          const clean = (v: string) => v.replace(/([;\\,])/g, "\\$1");
+          const cards = (await contactRows(file)).map((r) =>
+            [
               "BEGIN:VCARD",
               "VERSION:3.0",
-              `N:${name.replace(/([;\\,])/g, "\\$1")}`,
-              `FN:${name.replace(/([;\\,])/g, "\\$1")}`,
-              ...(pick("phone", "tel", "mobile", "phone number")
-                ? [
-                    `TEL;TYPE=cell:${pick("phone", "tel", "mobile", "phone number").replace(/([;\\,])/g, "\\$1")}`,
-                  ]
-                : []),
-              ...(pick("email", "e-mail", "email address")
-                ? [
-                    `EMAIL;TYPE=work:${pick("email", "e-mail", "email address").replace(/([;\\,])/g, "\\$1")}`,
-                  ]
-                : []),
-              ...(pick("organization", "org", "company")
-                ? [`ORG:${pick("organization", "org", "company").replace(/([;\\,])/g, "\\$1")}`]
-                : []),
-              ...(pick("title", "job title")
-                ? [`TITLE:${pick("title", "job title").replace(/([;\\,])/g, "\\$1")}`]
-                : []),
+              `N:${clean(r.Name)}`,
+              `FN:${clean(r.Name)}`,
+              ...(r.Phone ? [`TEL;TYPE=cell:${clean(r.Phone)}`] : []),
+              ...(r.Email ? [`EMAIL;TYPE=work:${clean(r.Email)}`] : []),
+              ...(r.Organization ? [`ORG:${clean(r.Organization)}`] : []),
+              ...(r.Title ? [`TITLE:${clean(r.Title)}`] : []),
               "END:VCARD",
-            ].join("\r\n");
-            cards.push(card);
-          }
+            ].join("\r\n"),
+          );
           if (cards.length === 0) throw new Error('Need a "Name" column with contact rows.');
           return {
             blob: new Blob([cards.join("\r\n") + "\r\n"], { type: "text/vcard" }),
@@ -2904,14 +3021,12 @@ export const families: Family[] = [
         description: "One row per event (summary, start, end, location).",
         run: async (file) => {
           const rows = icsEvents(await file.text());
-          const csv =
-            rows
-              .map((r) =>
-                [r.Summary, r.Start, r.End, r.Location, r.Description].map(csvCell).join(","),
-              )
-              .join("\r\n") + "\r\n";
+          const csv = csvTable(
+            ["Summary", "Start", "End", "Location", "Description"],
+            rows.map((r) => [r.Summary, r.Start, r.End, r.Location, r.Description]),
+          );
           return {
-            blob: new Blob(["\uFEFF" + csv], { type: "text/csv" }),
+            blob: new Blob([csv], { type: "text/csv" }),
             filename: `${stripExt(file.name)}.csv`,
           };
         },
@@ -3246,22 +3361,12 @@ export const families: Family[] = [
           const isGpx = getExt(file.name).toUpperCase() === "GPX";
           const points = isGpx ? await gpxPoints(await file.text()) : kmlPoints(await file.text());
           if (points.length === 0) throw new Error("No coordinates found.");
-          const csv =
-            points
-              .map((p) =>
-                [
-                  p.lat.toFixed(6),
-                  p.lon.toFixed(6),
-                  p.ele != null ? String(p.ele) : "",
-                  p.time ?? "",
-                  p.name ?? "",
-                ]
-                  .map(csvCell)
-                  .join(","),
-              )
-              .join("\r\n") + "\r\n";
+          const csv = csvTable(
+            ["lat", "lon", "ele", "time", "name"],
+            points.map((p) => [p.lat.toFixed(6), p.lon.toFixed(6), p.ele, p.time, p.name]),
+          );
           return {
-            blob: new Blob(["\uFEFF" + csv], { type: "text/csv" }),
+            blob: new Blob([csv], { type: "text/csv" }),
             filename: `${stripExt(file.name)}.csv`,
           };
         },
@@ -3412,49 +3517,16 @@ export const families: Family[] = [
         description: "Very simple PDF with the raw text of the document.",
         run: async (file) => {
           const mammoth = await import("mammoth");
-          const { PDFDocument, StandardFonts } = await import("pdf-lib");
+          const { textToPdf } = await import("./text-pdf");
           const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-          const doc = await PDFDocument.create();
-          const font = await doc.embedFont(StandardFonts.Helvetica);
-          const size = 11;
-          const margin = 50;
-          const lineHeight = 14;
-          const pageWidth = 595;
-          const pageHeight = 842;
-          const maxWidth = pageWidth - margin * 2;
-          const paragraphs = value.split(/\n+/);
-          let page = doc.addPage([pageWidth, pageHeight]);
-          let y = pageHeight - margin;
-          for (const para of paragraphs) {
-            const words = para.split(/\s+/);
-            let line = "";
-            for (const w of words) {
-              const test = line ? line + " " + w : w;
-              if (font.widthOfTextAtSize(test, size) > maxWidth) {
-                page.drawText(line, { x: margin, y, size, font });
-                y -= lineHeight;
-                if (y < margin) {
-                  page = doc.addPage([pageWidth, pageHeight]);
-                  y = pageHeight - margin;
-                }
-                line = w;
-              } else {
-                line = test;
-              }
-            }
-            if (line) {
-              page.drawText(line, { x: margin, y, size, font });
-              y -= lineHeight;
-            }
-            y -= lineHeight / 2;
-            if (y < margin) {
-              page = doc.addPage([pageWidth, pageHeight]);
-              y = pageHeight - margin;
-            }
-          }
-          const bytes = await doc.save();
           return {
-            blob: new Blob([bytes as BlobPart], { type: "application/pdf" }),
+            blob: await textToPdf(value.replace(/\n+/g, "\n").trim(), {
+              mono: false,
+              size: 11,
+              margin: 50,
+              lineHeight: 14,
+              gap: 7,
+            }),
             filename: `${stripExt(file.name)}.pdf`,
           };
         },
@@ -3475,42 +3547,15 @@ export const families: Family[] = [
         label: "A4 PDF",
         description: "Monospaced text laid out on A4 pages.",
         run: async (file) => {
-          const { PDFDocument, StandardFonts } = await import("pdf-lib");
-          const doc = await PDFDocument.create();
-          const font = await doc.embedFont(StandardFonts.Courier);
-          const size = 10;
-          const margin = 40;
-          const pw = 595;
-          const ph = 842;
-          const maxWidth = pw - margin * 2;
-          let page = doc.addPage([pw, ph]);
-          let y = ph - margin;
-          const lines = (await file.text()).split(/\r?\n/);
-          for (const raw of lines) {
-            const chunks: string[] = [];
-            let line = "";
-            for (const ch of raw) {
-              const t = line + ch;
-              if (font.widthOfTextAtSize(t, size) > maxWidth) {
-                chunks.push(line);
-                line = ch;
-              } else {
-                line = t;
-              }
-            }
-            chunks.push(line);
-            for (const c of chunks) {
-              if (y < margin) {
-                page = doc.addPage([pw, ph]);
-                y = ph - margin;
-              }
-              page.drawText(c, { x: margin, y, size, font });
-              y -= size + 3;
-            }
-          }
-          const bytes = await doc.save();
+          const { textToPdf } = await import("./text-pdf");
           return {
-            blob: new Blob([bytes as BlobPart], { type: "application/pdf" }),
+            blob: await textToPdf(await file.text(), {
+              mono: true,
+              size: 10,
+              margin: 40,
+              lineHeight: 13,
+              gap: 0,
+            }),
             filename: `${stripExt(file.name)}.pdf`,
           };
         },
@@ -4047,6 +4092,7 @@ export const families: Family[] = [
               "libx264",
               "-preset",
               "veryfast",
+              ...H264_SAFE,
               "-crf",
               "23",
               "-c:a",
@@ -4062,8 +4108,8 @@ export const families: Family[] = [
       },
       {
         ext: "WEBM",
-        label: "WEBM (VP9 + Opus)",
-        description: "Open WebM container with VP9 video and Opus audio.",
+        label: "WEBM (VP8 + Vorbis)",
+        description: "Open WebM container with VP8 video and Vorbis audio.",
         run: async (file) => {
           const { runFFmpeg } = await import("./ffmpeg");
           return runFFmpeg(
@@ -4072,13 +4118,23 @@ export const families: Family[] = [
               "-i",
               i,
               "-c:v",
-              "libvpx-vp9",
+              "libvpx",
+              // The VP9 and Opus encoders in the ffmpeg.wasm core crash with
+              // "memory access out of bounds"; VP8 + Vorbis is stable.
+              "-pix_fmt",
+              "yuv420p",
+              "-deadline",
+              "realtime",
+              "-cpu-used",
+              "5",
+              "-crf",
+              "20",
               "-b:v",
-              "1M",
+              "3M",
               "-c:a",
-              "libopus",
-              "-b:a",
-              "96k",
+              "libvorbis",
+              "-q:a",
+              "4",
               o,
             ],
             "WEBM",
@@ -4101,6 +4157,7 @@ export const families: Family[] = [
               "libx264",
               "-preset",
               "veryfast",
+              ...H264_SAFE,
               "-crf",
               "23",
               "-c:a",
@@ -4138,6 +4195,7 @@ export const families: Family[] = [
               "libx264",
               "-preset",
               "veryfast",
+              ...H264_SAFE,
               "-crf",
               "28",
               "-c:a",
@@ -4168,7 +4226,14 @@ export const families: Family[] = [
         description: "Original video stream, audio stripped.",
         run: async (file) => {
           const { runFFmpeg } = await import("./ffmpeg");
-          return runFFmpeg(file, (i, o) => ["-i", i, "-c:v", "copy", "-an", o], "MP4", "video/mp4");
+          return runFFmpeg(
+            file,
+            (i, o) => ["-i", i, "-c:v", "copy", "-an", o],
+            "MP4",
+            "video/mp4",
+            // Some codecs (VP8, for one) cannot live in MP4: re-encode those.
+            (i, o) => ["-i", i, "-c:v", "libx264", "-preset", "veryfast", ...H264_SAFE, "-an", o],
+          );
         },
       },
     ],
@@ -4213,7 +4278,12 @@ export const families: Family[] = [
         description: "Lossless PNG snapshot of frame 1.",
         run: async (file) => {
           const { runFFmpeg } = await import("./ffmpeg");
-          return runFFmpeg(file, (i, o) => ["-i", i, "-frames:v", "1", o], "PNG", "image/png");
+          return runFFmpeg(
+            file,
+            (i, o) => ["-i", i, "-an", "-frames:v", "1", o],
+            "PNG",
+            "image/png",
+          );
         },
       },
       {
@@ -4222,12 +4292,19 @@ export const families: Family[] = [
         description: "Smaller JPEG snapshot of frame 1.",
         run: async (file) => {
           const { runFFmpeg } = await import("./ffmpeg");
-          return runFFmpeg(
+          // ffmpeg.wasm's JPEG encoder hangs on larger frames, so take a PNG and
+          // let the browser write the JPG.
+          const png = await runFFmpeg(
             file,
-            (i, o) => ["-i", i, "-frames:v", "1", "-q:v", "3", o],
-            "JPG",
-            "image/jpeg",
+            (i, o) => ["-i", i, "-an", "-frames:v", "1", o],
+            "PNG",
+            "image/png",
           );
+          const canvas = await imageToCanvas(new File([png.blob], png.filename));
+          return {
+            blob: await canvasToBlob(canvas, "image/jpeg"),
+            filename: `${stripExt(file.name)}.jpg`,
+          };
         },
       },
     ],
@@ -4529,8 +4606,17 @@ export const families: Family[] = [
         run: async (file) => {
           const { withConcurrency, LIMITS } = await import("./limits");
           return withConcurrency(LIMITS.bgRemoval.key, LIMITS.bgRemoval.max, async () => {
-            const { removeBackground } = await import("@imgly/background-removal");
-            const blob = await removeBackground(file);
+            // PNG first: the library rejects some inputs, BMP among them.
+            const png = await canvasToBlob(await imageToCanvas(file), "image/png");
+            const worker = new Worker(new URL("./remove-bg.worker.ts", import.meta.url), {
+              type: "module",
+            });
+            const blob = await new Promise<Blob>((resolve, reject) => {
+              worker.onmessage = (e: MessageEvent<{ blob?: Blob; error?: string }>) =>
+                e.data.blob ? resolve(e.data.blob) : reject(new Error(e.data.error));
+              worker.onerror = (e) => reject(new Error(e.message || "Background removal failed."));
+              worker.postMessage(png);
+            }).finally(() => worker.terminate());
             return { blob, filename: `${stripExt(file.name)}-cutout.png` };
           });
         },
@@ -4600,11 +4686,9 @@ export const families: Family[] = [
         label: "JPG",
         description: "High-quality JPEG (0.92).",
         run: async (file) => {
-          const { default: heic2any } = await import("heic2any");
-          const out = (await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 })) as
-            Blob | Blob[];
-          // Live Photos come back as an array (stills + video frames); keep the first.
-          const blob = Array.isArray(out) ? out[0] : out;
+          // The "csp" build runs without eval, which the site's security policy blocks.
+          const { heicTo } = await import("heic-to/csp");
+          const blob = await heicTo({ blob: file, type: "image/jpeg", quality: 0.92 });
           return { blob, filename: `${stripExt(file.name)}.jpg` };
         },
       },
@@ -4613,9 +4697,8 @@ export const families: Family[] = [
         label: "PNG",
         description: "Lossless PNG.",
         run: async (file) => {
-          const { default: heic2any } = await import("heic2any");
-          const out = (await heic2any({ blob: file, toType: "image/png" })) as Blob | Blob[];
-          const blob = Array.isArray(out) ? out[0] : out;
+          const { heicTo } = await import("heic-to/csp");
+          const blob = await heicTo({ blob: file, type: "image/png" });
           return { blob, filename: `${stripExt(file.name)}.png` };
         },
       },
@@ -4784,7 +4867,7 @@ export const families: Family[] = [
     id: "pdf-remove-blank",
     category: "PDF",
     title: "Remove blank pages",
-    description: "Strip pages that contain no extractable text.",
+    description: "Strip pages that have no text, images or drawings.",
     accept: ".pdf,application/pdf",
     inputExts: ["PDF"],
     mode: "per-file",
@@ -4792,12 +4875,13 @@ export const families: Family[] = [
       {
         ext: "PDF",
         label: "PDF without blanks",
-        description: "Pages with no text content are removed.",
+        description: "Empty pages are removed; scanned pages are kept.",
         run: async (file) => {
           const pdfjs = await loadPdfjs();
           const { PDFDocument } = await import("pdf-lib");
           const buf = await file.arrayBuffer();
-          const task = pdfjs.getDocument({ data: new Uint8Array(buf) });
+          // pdf.js takes ownership of the bytes it gets, so hand it a copy.
+          const task = pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) });
           const doc = await task.promise;
           try {
             const keep: number[] = [];
@@ -4808,8 +4892,22 @@ export const families: Family[] = [
                 .map((it) => ("str" in it ? it.str : ""))
                 .join("")
                 .trim();
-              if (text.length > 0) keep.push(i - 1);
+              // Scans and drawings have no text but are not blank.
+              const { OPS } = pdfjs;
+              const visible: number[] = [
+                OPS.paintImageXObject,
+                OPS.paintInlineImageXObject,
+                OPS.paintImageMaskXObject,
+                OPS.constructPath,
+                OPS.shadingFill,
+              ];
+              if (
+                text.length > 0 ||
+                (await page.getOperatorList()).fnArray.some((op) => visible.includes(op))
+              )
+                keep.push(i - 1);
             }
+            if (keep.length === 0) throw new Error("Every page in this PDF is blank.");
             const src = await PDFDocument.load(buf);
             const out = await PDFDocument.create();
             const copied = await out.copyPages(src, keep);
@@ -5150,10 +5248,7 @@ export const families: Family[] = [
           const data = JSON.parse(await file.text());
           if (!Array.isArray(data)) throw new Error("Root must be an array of objects.");
           const cols = Array.from(new Set(data.flatMap((r) => Object.keys(r ?? {}))));
-          const esc = (v: unknown) =>
-            String(v ?? "")
-              .replace(/\|/g, "\\|")
-              .replace(/\n/g, " ");
+          const esc = (v: unknown) => cellText(v).replace(/\|/g, "\\|").replace(/\n/g, " ");
           const header = `| ${cols.join(" | ")} |\n| ${cols.map(() => "---").join(" | ")} |`;
           const rows = data.map(
             (r) => `| ${cols.map((c) => esc((r as Record<string, unknown>)[c])).join(" | ")} |`,
@@ -5180,7 +5275,7 @@ export const families: Family[] = [
           const head = `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
           const rows = data.map(
             (r) =>
-              `<tr>${cols.map((c) => `<td>${esc(String((r as Record<string, unknown>)[c] ?? ""))}</td>`).join("")}</tr>`,
+              `<tr>${cols.map((c) => `<td>${esc(cellText((r as Record<string, unknown>)[c]))}</td>`).join("")}</tr>`,
           );
           const html = `<!doctype html><meta charset="utf-8"><table border="1" cellspacing="0" cellpadding="4">${head}${rows.join("")}</table>`;
           return {
@@ -5205,7 +5300,21 @@ export const families: Family[] = [
         label: "JSON array (.json)",
         description: "Each non-empty line becomes one array element.",
         run: async (file) => {
-          const lines = (await file.text())
+          const text = await file.text();
+          // A regular JSON array is already the answer; just re-indent it.
+          if (/^\s*\[/.test(text)) {
+            try {
+              return {
+                blob: new Blob([JSON.stringify(JSON.parse(text), null, 2)], {
+                  type: "application/json",
+                }),
+                filename: `${stripExt(file.name)}.json`,
+              };
+            } catch {
+              /* one array per line: handled below */
+            }
+          }
+          const lines = text
             .split(/\r?\n/)
             .map((l) => l.trim())
             .filter((l) => l && l !== "null");
@@ -5370,9 +5479,7 @@ export const families: Family[] = [
         label: "Strip tags → text",
         description: "Extract visible text content only.",
         run: async (file) => {
-          const doc = new DOMParser().parseFromString(await file.text(), "text/html");
-          doc.querySelectorAll("script,style,noscript").forEach((el) => el.remove());
-          const text = (doc.body?.textContent ?? "")
+          const text = htmlToText(stripNonContentHtml(stripHead(await file.text())))
             .replace(/\s+\n/g, "\n")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
@@ -5519,7 +5626,7 @@ export const families: Family[] = [
         description: "Removes -webkit-, -moz-, -ms- and -o- prefixed rules.",
         run: async (file) => {
           const src = (await file.text())
-            .replace(/^\s*-(webkit|moz|ms|o)-[^;}]+;?\s*$/gm, "")
+            .replace(/(?<=^|[{;}]|\*\/)\s*-(webkit|moz|ms|o)-[\w-]+\s*:[^;}]+;?/g, "")
             .replace(/\n\s*\n/g, "\n");
           return {
             blob: new Blob([src], { type: "text/css" }),
@@ -5944,7 +6051,7 @@ export const families: Family[] = [
               ? "NULL"
               : typeof v === "number" || typeof v === "boolean"
                 ? String(v)
-                : `'${String(v).replace(/'/g, "''")}'`;
+                : `'${cellText(v).replace(/'/g, "''")}'`;
           const inserts = data.map(
             (r) =>
               `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((c) => quote((r as Record<string, unknown>)[c])).join(", ")});`,
@@ -5998,13 +6105,18 @@ export const families: Family[] = [
         label: "Explanations + next 5 runs",
         description: "Validates and describes each 5-field cron expression.",
         run: async (file) => {
+          const { nextCronRuns } = await import("./cron");
           const explain = (expr: string) => {
             const parts = expr.trim().split(/\s+/);
             if (parts.length !== 5)
               return { valid: false, error: "Expected 5 fields (min hour dom mon dow)" };
             const [mi, h, dom, mon, dow] = parts;
             const desc = `At ${h === "*" ? "every hour" : `hour ${h}`}, minute ${mi === "*" ? "*" : mi}${dom !== "*" ? `, day-of-month ${dom}` : ""}${mon !== "*" ? `, month ${mon}` : ""}${dow !== "*" ? `, day-of-week ${dow}` : ""}.`;
-            return { valid: true, description: desc };
+            try {
+              return { valid: true, description: desc, next_runs: nextCronRuns(expr) };
+            } catch (e) {
+              return { valid: false, error: (e as Error).message };
+            }
           };
           const lines = (await file.text())
             .split(/\r?\n/)
@@ -6910,12 +7022,15 @@ export const families: Family[] = [
           const src = (await file.text()).replace(/>\s+</g, "><").trim();
           let indent = 0;
           const out: string[] = [];
-          const tokens = src.match(/<[^>]+>|[^<]+/g) ?? [];
+          const tokens =
+            src.match(
+              /<([^\s<>/!?]+)(?:\s[^<>]*)?>[^<]+<\/\1>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]+>|[^<]+/g,
+            ) ?? [];
           for (const tok of tokens) {
             if (/^<\/[^>]+>/.test(tok)) {
               indent = Math.max(0, indent - 1);
               out.push("  ".repeat(indent) + tok);
-            } else if (/^<[^!?][^>]*[^/]>$/.test(tok)) {
+            } else if (/^<[^!?][^>]*>$/.test(tok) && !tok.endsWith("/>")) {
               out.push("  ".repeat(indent) + tok);
               indent++;
             } else {

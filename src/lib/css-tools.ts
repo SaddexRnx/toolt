@@ -597,8 +597,9 @@ export const cssCalculators: Calculator[] = [
       { id: "h", label: "Height ratio", type: "number", default: 9, min: 1, max: 100 },
     ],
     compute: (v) => {
-      const w = n(v.w, 16),
-        h = n(v.h, 9);
+      // An emptied field reads as 0, which gave "16 / 0" and Infinity.
+      const w = n(v.w, 16) || 16,
+        h = n(v.h, 9) || 9;
       const style: Record<string, string> = {
         aspectRatio: `${w} / ${h}`,
         background: "linear-gradient(135deg,#3b82f6,#a855f7)",

@@ -39,7 +39,7 @@
     "docx": "^9.16.2",
     "exifreader": "^4.58.0",
     "fast-xml-parser": "^5.12.1",
-    "heic2any": "^0.0.4",
+    "heic-to": "^1.6.7",
     "js-yaml": "^5.6.0",
     "jsbarcode": "^3.12.3",
     "jsqr": "^1.4.0",

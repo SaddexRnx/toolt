@@ -12,12 +12,14 @@ import { fetchFile } from "@ffmpeg/util";
 import { withConcurrency, LIMITS } from "./limits";
 
 const CORE_VERSION = "0.12.10";
-const CORE_BASE = `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`;
+// Must be the ESM build: the worker is a module worker and reads the default
+// export, which the UMD build lacks ("failed to import ffmpeg-core.js").
+const CORE_BASE = `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/esm`;
 
 // SHA-384 (base64) of the pinned CORE_VERSION artifacts. Computed once from
 // the CDN - any drift means the file was replaced and we refuse to load it.
 const INTEGRITY = {
-  js: "sKfkiFtvUk+vexk+0EUhEh366190/4WpgUAsUvaxEfyg7+E1Zt5Y5hrsU808g8Q9",
+  js: "9KlAmgHu5wDqdgQvFhQGZOtKdCwGcMppDhM/kBkUpZ5LS7KGuAHbE+NgtJQEf84i",
   wasm: "U1VDhkPYrM3wTCT4/vjSpSsKqG/UjljYrYCI4hBSJ02svbCkxuCi6U6u/peg5vpW",
 } as const;
 
@@ -67,8 +69,25 @@ export async function getFFmpeg(): Promise<FFmpeg> {
   }
 }
 
+/** After a WebAssembly crash the engine is unusable: drop it so the next run reloads. */
+function resetFFmpeg() {
+  instance?.terminate();
+  instance = null;
+  loading = null;
+}
+
 const stripExt = (name: string) => name.replace(/\.[^.]+$/, "");
-const sanitize = (name: string) => name.replace(/[^\w.-]+/g, "_");
+
+/** Turn the ffmpeg log into one readable sentence. */
+function explain(log: string[]): string {
+  const text = log.join("\n");
+  if (/does not contain any stream|matches no streams/i.test(text))
+    return "This file does not contain the video or audio track this tool needs.";
+  if (/moov atom not found|Invalid data found when processing input/i.test(text))
+    return "This file is damaged or is not a real video/audio file.";
+  const line = log.filter((l) => /error|invalid|unsupported|not implemented/i.test(l)).pop();
+  return `Conversion failed${line ? `: ${line.trim().slice(0, 200)}` : "."}`;
+}
 
 /**
  * Run ffmpeg with the given args. Wrapped in a concurrency limiter so bulk
@@ -80,32 +99,64 @@ export async function runFFmpeg(
   args: (input: string, output: string) => string[],
   outputExt: string,
   outputMime: string,
+  fallbackArgs?: (input: string, output: string) => string[],
 ): Promise<{ blob: Blob; filename: string }> {
   return withConcurrency(LIMITS.ffmpeg.key, LIMITS.ffmpeg.max, async () => {
     const ff = await getFFmpeg();
-    const inputName = sanitize(file.name);
+    // Fixed names: a user file called "out.mp4" must not collide with the output.
+    const ext = file.name.match(/\.(\w{1,5})$/)?.[1].toLowerCase() ?? "bin";
+    const inputName = `input.${ext}`;
     const outputName = `out.${outputExt.toLowerCase()}`;
-    await ff.writeFile(inputName, await fetchFile(file));
+    const files = [inputName, outputName];
+    let log: string[] = [];
+    const onLog = ({ message }: { message: string }) => {
+      log.push(message);
+      if (log.length > 400) log.splice(0, 200);
+    };
+    const exec = async (list: string[]) => {
+      log = [];
+      return (await ff.exec(["-y", ...list])) === 0;
+    };
+    ff.on("log", onLog);
     try {
-      await ff.exec(args(inputName, outputName));
+      await ff.writeFile(inputName, await fetchFile(file));
+      let ok = await exec(args(inputName, outputName));
+      if (log.some((l) => /Audio object type 42/.test(l))) {
+        // xHE-AAC audio: decode it separately, swap it in, then run again.
+        const { decodeXheAac } = await import("./xhe-aac");
+        files.push("audio.wav", "fixed.mkv");
+        await ff.writeFile("audio.wav", await decodeXheAac(file));
+        const swapped = await exec(
+          `-i ${inputName} -i audio.wav -map 0:v? -map 1:a -c copy fixed.mkv`.split(" "),
+        );
+        ok = swapped && (await exec(args("fixed.mkv", outputName)));
+        if (!ok && fallbackArgs) ok = await exec(fallbackArgs("fixed.mkv", outputName));
+      } else if (!ok && fallbackArgs) {
+        ok = await exec(fallbackArgs(inputName, outputName));
+      }
+      if (!ok) throw new Error(explain(log));
       const data = (await ff.readFile(outputName)) as Uint8Array;
+      if (data.byteLength === 0) throw new Error(explain(log));
       const buf = new Uint8Array(data.byteLength);
       buf.set(data);
       return {
         blob: new Blob([buf.buffer as ArrayBuffer], { type: outputMime }),
         filename: `${stripExt(file.name)}.${outputExt.toLowerCase()}`,
       };
+    } catch (error) {
+      // The worker reports a crash as a plain string or a RuntimeError.
+      if (/RuntimeError|out of bounds|out of memory|abort/i.test(String(error))) {
+        resetFFmpeg();
+        throw new Error(
+          "The video engine ran out of memory or crashed on this file. Try a shorter or smaller one.",
+          { cause: error },
+        );
+      }
+      throw error;
     } finally {
-      try {
-        await ff.deleteFile(inputName);
-      } catch {
-        /* noop */
-      }
-      try {
-        await ff.deleteFile(outputName);
-      } catch {
-        /* noop */
-      }
+      ff.off("log", onLog);
+      if (instance === ff)
+        for (const name of files) await ff.deleteFile(name).catch(() => undefined);
     }
   });
 }

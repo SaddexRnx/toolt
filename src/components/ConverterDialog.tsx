@@ -249,6 +249,13 @@ export function ConverterDialog({ family, onClose, initialFiles }: Props) {
     if (family.mode !== "per-file" || autoSelectedRef.current) return;
     const first = files.find((f) => isAcceptedFile(family, f));
     if (!first) return;
+    // Video defaults to MP4 even for an MP4: re-encoding to H.264 is what makes
+    // a file play and upload everywhere, and WEBM is rejected by many apps.
+    if (family.category === "Video") {
+      setOutputIndex(0);
+      autoSelectedRef.current = true;
+      return;
+    }
     const ext = getExt(first.name);
     const diffIdx = family.outputs.findIndex(
       (o) => o.ext.toUpperCase() !== ext && o.ext.toUpperCase() !== "AUTO",

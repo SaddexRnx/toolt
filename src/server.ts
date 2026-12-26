@@ -10,18 +10,21 @@ type ServerEntry = {
 // Security headers applied to every response the Worker returns.
 // script-src needs 'unsafe-inline' (the pre-hydration theme script and the
 // framework's hydration payload are inline) and blob: (ffmpeg.wasm core +
-// pdf.js worker are loaded from object URLs). connect-src lists the only
-// third-party origins the app ever contacts: the ffmpeg core on unpkg and the
-// OCR engine/language data. Everything else stays on-device.
+// pdf.js worker are loaded from object URLs). 'wasm-unsafe-eval' lets the
+// WebAssembly engines compile, and the two jsdelivr folders hold the OCR worker
+// and its core. If you upgrade tesseract.js, update both versions here.
+// connect-src lists the only
+// third-party origins the app ever contacts: the ffmpeg core on unpkg the
+// OCR engine/language data and the background-removal model. Everything else stays on-device.
 const SECURITY_HEADERS: Record<string, string> = {
   "content-security-policy": [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' blob:",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' blob: data: https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com",
+    "connect-src 'self' blob: data: https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://staticimgly.com",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "object-src 'none'",

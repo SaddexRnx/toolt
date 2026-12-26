@@ -12,6 +12,8 @@ export default defineConfig(({ command }) => ({
     host: "::",
     port: 8080,
   },
+  // The background-removal worker uses dynamic imports, which need ES output.
+  worker: { format: "es" },
   // One React instance only - mixing React copies breaks hooks at runtime.
   resolve: {
     alias: { "@": `${process.cwd()}/src` },
