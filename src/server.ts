@@ -56,7 +56,7 @@ const ZIP_SIZE = 45556211;
 
 type AssetsEnv = { ASSETS?: { fetch: (request: Request) => Promise<Response> } };
 
-async function extensionZip(request: Request, env: unknown): Promise<Response> {
+async function extensionZip(request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
@@ -68,11 +68,13 @@ async function extensionZip(request: Request, env: unknown): Promise<Response> {
   };
   if (request.method === "HEAD") return new Response(null, { headers });
 
-  const assets = (env as AssetsEnv | undefined)?.ASSETS;
+  // Nitro keeps the Worker's bindings here and does not pass them to this entry.
+  const assets = (globalThis as unknown as { __env__?: AssetsEnv }).__env__?.ASSETS;
+  if (!assets) return new Response("The download is not available right now.", { status: 503 });
   const parts = await Promise.all(
     ZIP_PARTS.map((name) => {
       const part = new Request(new URL(`/extension-files/${name}`, request.url));
-      return assets ? assets.fetch(part) : fetch(part);
+      return assets.fetch(part);
     }),
   );
   if (parts.some((p) => !p.ok || !p.body)) {
@@ -139,7 +141,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       if (new URL(request.url).pathname === ZIP_PATH) {
-        return withSecurityHeaders(await extensionZip(request, env));
+        return withSecurityHeaders(await extensionZip(request));
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
