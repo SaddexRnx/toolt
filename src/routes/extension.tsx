@@ -8,7 +8,7 @@ import { siteUrl } from "@/lib/site";
 
 const TITLE = "To_olT for Chrome - right-click picture and PDF tools";
 const DESCRIPTION =
-  "Free Chrome extension. Right-click a picture or PDF to convert it, make it smaller or remove the background. Your files never leave your computer.";
+  "Free Chrome extension. Right-click a picture or PDF to convert it, shrink it, copy its text, remove the background or make an ID photo. Your files never leave your computer.";
 const URL = siteUrl("/extension");
 const CODE = "https://github.com/SaddexRnx/toolt-extension";
 
@@ -87,7 +87,7 @@ function ExtensionPage() {
           src="/extension-menu.webp"
           alt={w.altMenu}
           width={760}
-          height={725}
+          height={640}
           loading="lazy"
           className="w-full rounded-lg border border-foreground/15"
         />
@@ -106,6 +106,17 @@ function ExtensionPage() {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-6 pb-16">
+        <img
+          src="/extension-tools.webp"
+          alt={w.altTools}
+          width={1200}
+          height={820}
+          loading="lazy"
+          className="w-full rounded-lg"
+        />
       </section>
 
       <section className="mx-auto grid max-w-6xl gap-10 px-6 pb-24 lg:grid-cols-[7fr_5fr]">

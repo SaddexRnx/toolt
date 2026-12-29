@@ -48,11 +48,11 @@ function withSecurityHeaders(response: Response): Response {
   });
 }
 
-// The Chrome extension zip is 45 MB and Cloudflare serves files up to 25 MB, so it is
+// The Chrome extension zip is 60 MB and Cloudflare serves files up to 25 MB, so it is
 // stored in parts (public/extension-files) and joined here while it downloads.
 const ZIP_PATH = "/toolt-extension.zip";
-const ZIP_PARTS = ["part-0", "part-1"];
-const ZIP_SIZE = 45557560;
+const ZIP_PARTS = ["part-0", "part-1", "part-2"];
+const ZIP_SIZE = 59828604;
 
 type AssetsEnv = { ASSETS?: { fetch: (request: Request) => Promise<Response> } };
 

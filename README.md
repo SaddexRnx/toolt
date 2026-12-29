@@ -48,7 +48,7 @@ A few parts tie it together:
 
 ## Chrome extension
 
-**To_olT for Chrome** puts the most useful jobs in the right-click menu. Right-click a picture or a PDF link to convert it, make it smaller or remove the background. It works on your computer, like the website.
+**To_olT for Chrome** puts the most useful jobs in the right-click menu. Right-click a picture or a PDF link to convert it, make it smaller, copy its text, remove the background or cut an ID photo. It works on your computer, like the website.
 
 **[Download it from toolt.sdxrnx.xyz/extension](https://toolt.sdxrnx.xyz/extension)**. The code is at [SaddexRnx/toolt-extension](https://github.com/SaddexRnx/toolt-extension).
 

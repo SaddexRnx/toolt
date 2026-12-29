@@ -3,6 +3,7 @@
 ## 29 December 2026
 
 - New page: [To_olT for Chrome](https://toolt.sdxrnx.xyz/extension), the right-click extension, with its download and install steps.
+- To_olT for Chrome 1.1: ID photo, copy text, hide private info and product photos.
 - To_olT for Chrome 1.0.1: saving keeps full quality, and cut-outs have cleaner edges.
 
 ## 27 December 2026

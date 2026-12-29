@@ -25,7 +25,7 @@ Envoyer un fichier sur un serveur inconnu juste pour fusionner deux PDF ne m’a
 
 ## Extension Chrome
 
-**To_olT pour Chrome** met les tâches les plus utiles dans le menu du clic droit. Clic droit sur une image ou un lien PDF pour convertir, alléger ou enlever le fond. Tout se fait sur votre ordinateur, comme sur le site.
+**To_olT pour Chrome** met les tâches les plus utiles dans le menu du clic droit. Clic droit sur une image ou un lien PDF pour convertir, alléger, copier le texte, enlever le fond ou recadrer une photo d’identité. Tout se fait sur votre ordinateur, comme sur le site.
 
 **[Téléchargez-la sur toolt.sdxrnx.xyz/extension](https://toolt.sdxrnx.xyz/extension)**. Le code est sur [SaddexRnx/toolt-extension](https://github.com/SaddexRnx/toolt-extension).
 
