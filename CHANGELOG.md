@@ -1,5 +1,9 @@
 # Changelog
 
+## 29 December 2026
+
+- New page: [To_olT for Chrome](https://toolt.sdxrnx.xyz/extension), the right-click extension, with its download and install steps.
+
 ## 27 December 2026
 
 Every one of the 175 tools was run on the live site with real files. 15 failed on

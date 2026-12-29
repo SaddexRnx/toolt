@@ -11,7 +11,7 @@
 
 <p><b>175 file tools on one page. Nothing is uploaded.</b></p>
 
-<p><a href="https://toolt.sdxrnx.xyz"><b>Open To_olT</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">My other projects</a></p>
+<p><a href="https://toolt.sdxrnx.xyz"><b>Open To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Chrome extension</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">My other projects</a></p>
 
 </div>
 
@@ -45,6 +45,12 @@ A few parts tie it together:
 - **The command palette** searches all 175 tools with `Cmd+K` or `Ctrl+K`.
 - **21 interface languages**, including Arabic and Hebrew with RTL layout.
 - **Light and dark themes** that are applied before React hydrates, so the page does not flash.
+
+## Chrome extension
+
+**To_olT for Chrome** puts the most useful jobs in the right-click menu. Right-click a picture or a PDF link to convert it, make it smaller or remove the background. It works on your computer, like the website.
+
+**[Download it from toolt.sdxrnx.xyz/extension](https://toolt.sdxrnx.xyz/extension)**. The code is at [SaddexRnx/toolt-extension](https://github.com/SaddexRnx/toolt-extension).
 
 ## Why it runs in the browser
 
@@ -315,8 +321,6 @@ bun run build
 ```
 
 ## Credits
-
-
 
 ## License
 

@@ -11,7 +11,7 @@
 
 <p><b>175 outils pour vos fichiers sur une seule page. Rien n’est envoyé.</b></p>
 
-<p><a href="https://toolt.sdxrnx.xyz"><b>Ouvrir To_olT</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">Mes autres projets</a></p>
+<p><a href="https://toolt.sdxrnx.xyz"><b>Ouvrir To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Extension Chrome</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">Mes autres projets</a></p>
 
 </div>
 
@@ -23,16 +23,22 @@
 
 Envoyer un fichier sur un serveur inconnu juste pour fusionner deux PDF ne m’a jamais paru normal. Le navigateur sait le faire tout seul. J’ai donc réuni tous les outils sur une page, sans serveur au milieu.
 
+## Extension Chrome
+
+**To_olT pour Chrome** met les tâches les plus utiles dans le menu du clic droit. Clic droit sur une image ou un lien PDF pour convertir, alléger ou enlever le fond. Tout se fait sur votre ordinateur, comme sur le site.
+
+**[Téléchargez-la sur toolt.sdxrnx.xyz/extension](https://toolt.sdxrnx.xyz/extension)**. Le code est sur [SaddexRnx/toolt-extension](https://github.com/SaddexRnx/toolt-extension).
+
 ## Ce qu’il contient
 
-| | |
-| --- | --- |
-| **PDF** | Fusionner, découper, tourner, numéroter, ajouter un filigrane, convertir en Word, PowerPoint ou images |
-| **Images** | Convertir, compresser, recadrer, redimensionner, enlever le fond, lire le texte d’une image |
-| **Vidéo et audio** | Convertir, compresser, couper, faire un GIF, extraire le son |
-| **Données et documents** | Excel, CSV, JSON, YAML, XML, Word, Markdown, EPUB |
-| **Pour développeurs** | Mise en forme, vérification, encodage, empreintes de fichiers, QR codes |
-| **Calculateurs** | 40 outils pour la santé, les maths, l’argent et le CSS |
+|                          |                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| **PDF**                  | Fusionner, découper, tourner, numéroter, ajouter un filigrane, convertir en Word, PowerPoint ou images |
+| **Images**               | Convertir, compresser, recadrer, redimensionner, enlever le fond, lire le texte d’une image            |
+| **Vidéo et audio**       | Convertir, compresser, couper, faire un GIF, extraire le son                                           |
+| **Données et documents** | Excel, CSV, JSON, YAML, XML, Word, Markdown, EPUB                                                      |
+| **Pour développeurs**    | Mise en forme, vérification, encodage, empreintes de fichiers, QR codes                                |
+| **Calculateurs**         | 40 outils pour la santé, les maths, l’argent et le CSS                                                 |
 
 - Déposez un fichier : tous les outils qui peuvent l’ouvrir s’affichent.
 - Traitez plusieurs fichiers d’un coup et récupérez un ZIP.

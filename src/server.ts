@@ -48,6 +48,54 @@ function withSecurityHeaders(response: Response): Response {
   });
 }
 
+// The Chrome extension zip is 45 MB and Cloudflare serves files up to 25 MB, so it is
+// stored in parts (public/extension-files) and joined here while it downloads.
+const ZIP_PATH = "/toolt-extension.zip";
+const ZIP_PARTS = ["part-0", "part-1"];
+const ZIP_SIZE = 45556211;
+
+type AssetsEnv = { ASSETS?: { fetch: (request: Request) => Promise<Response> } };
+
+async function extensionZip(request: Request, env: unknown): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const headers = {
+    "content-type": "application/zip",
+    "content-disposition": 'attachment; filename="Toolt-extension.zip"',
+    "content-length": String(ZIP_SIZE),
+    "cache-control": "public, max-age=3600",
+  };
+  if (request.method === "HEAD") return new Response(null, { headers });
+
+  const assets = (env as AssetsEnv | undefined)?.ASSETS;
+  const parts = await Promise.all(
+    ZIP_PARTS.map((name) => {
+      const part = new Request(new URL(`/extension-files/${name}`, request.url));
+      return assets ? assets.fetch(part) : fetch(part);
+    }),
+  );
+  if (parts.some((p) => !p.ok || !p.body)) {
+    return new Response("The download is not available right now.", { status: 503 });
+  }
+  const Fixed = (
+    globalThis as unknown as {
+      FixedLengthStream?: new (size: number) => TransformStream<Uint8Array, Uint8Array>;
+    }
+  ).FixedLengthStream;
+  const { readable, writable } = Fixed ? new Fixed(ZIP_SIZE) : new TransformStream();
+  void (async () => {
+    try {
+      for (const p of parts) await p.body!.pipeTo(writable, { preventClose: true });
+      await writable.close();
+    } catch {
+      // The visitor cancelled the download.
+      await writable.abort().catch(() => undefined);
+    }
+  })();
+  return new Response(readable, { headers });
+}
+
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
@@ -90,6 +138,9 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      if (new URL(request.url).pathname === ZIP_PATH) {
+        return withSecurityHeaders(await extensionZip(request, env));
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));

@@ -14,7 +14,8 @@ import { calculators, type Calculator } from "@/lib/calculators";
 import { ConverterDialog } from "@/components/ConverterDialog";
 import { SmartDropZone } from "@/components/SmartDropZone";
 import { TopBarControls } from "@/components/TopBarControls";
-import { useCategoryLabel, useT } from "@/lib/i18n";
+import { useCategoryLabel, useI18n } from "@/lib/i18n";
+import { extensionWords } from "@/lib/extension";
 import { siteUrl } from "@/lib/site";
 
 const HOME_URL = siteUrl("/");
@@ -82,7 +83,8 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const t = useT();
+  const { t, lang } = useI18n();
+  const ext = extensionWords(lang);
   const categoryLabel = useCategoryLabel();
   const [active, setActive] = useState<Family | null>(null);
   const [initialFiles, setInitialFiles] = useState<File[] | null>(null);
@@ -269,6 +271,23 @@ function Home() {
               {t("features.oss.body")}
             </Feature>
           </div>
+        </section>
+
+        {/* Chrome extension */}
+        <section className="mx-auto max-w-6xl px-6 pb-10">
+          <Link
+            to="/extension"
+            dir={lang === "he" ? "ltr" : undefined}
+            className="group flex flex-col gap-4 rounded-lg border border-foreground/15 p-5 transition-colors hover:border-foreground/40 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>
+              <strong className="block text-lg font-semibold tracking-tight">{ext.name}</strong>
+              <span className="mt-1 block text-sm text-muted-foreground">{ext.short}</span>
+            </span>
+            <span className="shrink-0 self-start rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background sm:self-auto">
+              {ext.see}
+            </span>
+          </Link>
         </section>
 
         {/* Smart drop */}
