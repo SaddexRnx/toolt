@@ -11,7 +11,7 @@
 
 <p dir="rtl"><b>‏175 أداة للملفات في صفحة واحدة، ولا يُرفع أي ملف.</b></p>
 
-<p><a href="https://toolt.sdxrnx.xyz"><b>افتح To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>إضافة Chrome</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">تيليغرام</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">مشاريعي الأخرى</a></p>
+<p><a href="https://toolt.sdxrnx.xyz"><b>افتح To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>إضافة Chrome</b></a> &nbsp;|&nbsp; <a href="https://github.com/SaddexRnx/toolt-extension">كود الإضافة</a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">تيليغرام</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">مشاريعي الأخرى</a></p>
 
 </div>
 

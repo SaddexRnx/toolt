@@ -11,7 +11,7 @@
 
 <p><b>175 outils pour vos fichiers sur une seule page. Rien n’est envoyé.</b></p>
 
-<p><a href="https://toolt.sdxrnx.xyz"><b>Ouvrir To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Extension Chrome</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">Mes autres projets</a></p>
+<p><a href="https://toolt.sdxrnx.xyz"><b>Ouvrir To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Extension Chrome</b></a> &nbsp;|&nbsp; <a href="https://github.com/SaddexRnx/toolt-extension">Code de l’extension</a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">Mes autres projets</a></p>
 
 </div>
 

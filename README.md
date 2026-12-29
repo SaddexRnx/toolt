@@ -11,7 +11,7 @@
 
 <p><b>175 file tools on one page. Nothing is uploaded.</b></p>
 
-<p><a href="https://toolt.sdxrnx.xyz"><b>Open To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Chrome extension</b></a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">My other projects</a></p>
+<p><a href="https://toolt.sdxrnx.xyz"><b>Open To_olT</b></a> &nbsp;|&nbsp; <a href="https://toolt.sdxrnx.xyz/extension"><b>Chrome extension</b></a> &nbsp;|&nbsp; <a href="https://github.com/SaddexRnx/toolt-extension">Extension code</a> &nbsp;|&nbsp; <a href="https://t.me/Saddex_x">Telegram</a> &nbsp;|&nbsp; <a href="https://sdxrnx.xyz">My other projects</a></p>
 
 </div>
 
