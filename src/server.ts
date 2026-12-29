@@ -52,7 +52,7 @@ function withSecurityHeaders(response: Response): Response {
 // stored in parts (public/extension-files) and joined here while it downloads.
 const ZIP_PATH = "/toolt-extension.zip";
 const ZIP_PARTS = ["part-0", "part-1"];
-const ZIP_SIZE = 45556211;
+const ZIP_SIZE = 45557560;
 
 type AssetsEnv = { ASSETS?: { fetch: (request: Request) => Promise<Response> } };
 
